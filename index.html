@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Over by Over — IPL Score Analyser</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <div class="eyebrow">LIVE PREFIX-SUM ENGINE</div>
+  <h1>Over by <span>Over</span></h1>
+  <div class="sub">A ball-by-ball IPL analyser built on a running prefix-sum of every delivery — scrub to any ball for an instant score, or query the run-rate between any two overs in O(1), no recomputation.</div>
+
+  <!-- HERO SCOREBOARD -->
+  <div class="board">
+    <div>
+      <div class="score-main" id="heroScore">0<span class="wk">/0</span></div>
+      <div class="score-meta"><b id="heroOvers">0.0</b> overs · CRR <b id="heroCRR">0.00</b></div>
+    </div>
+    <div class="mini-stats">
+      <div class="mini-stat"><div class="v" id="statFours">0</div><div class="l">Fours</div></div>
+      <div class="mini-stat"><div class="v" id="statSixes">0</div><div class="l">Sixes</div></div>
+      <div class="mini-stat"><div class="v" id="statBestOver">—</div><div class="l">Best Over</div></div>
+      <div class="mini-stat"><div class="v" id="statProj">0</div><div class="l">Proj. (20 ov)</div></div>
+    </div>
+  </div>
+
+  <!-- SCRUBBER -->
+  <div class="scrub-section">
+    <div class="scrub-head">
+      <div class="scrub-title">Ball Scrubber</div>
+      <div class="scrub-note">prefix[i] = score after ball i &nbsp;→&nbsp; O(1) lookup</div>
+    </div>
+    <div class="scrub-panel">
+      <div class="scrub-readout">
+        <div class="left">Ball <span class="ball-label" id="scrubBallNo">0</span> of <span id="scrubBallTotal">0</span></div>
+        <div class="score-out" id="scrubScore">0/0</div>
+      </div>
+      <input type="range" id="scrubRange" min="0" max="0" value="0">
+      <div class="scrub-foot"><span>Innings start</span><span id="scrubOverLabel">Over 0.0</span><span>Latest ball</span></div>
+      <div class="ball-commentary" id="scrubCommentary">Add some balls below to start scrubbing through the innings.</div>
+    </div>
+  </div>
+
+  <!-- BALL ENTRY -->
+  <div class="section-title">Add a delivery <small>build the innings ball by ball</small></div>
+  <div class="panel">
+    <div class="entry-panel">
+      <button class="btn" data-run="0">0</button>
+      <button class="btn" data-run="1">1</button>
+      <button class="btn" data-run="2">2</button>
+      <button class="btn" data-run="3">3</button>
+      <button class="btn primary" data-run="4">4</button>
+      <button class="btn primary" data-run="6">6</button>
+      <button class="btn" data-extra="wd">Wide</button>
+      <button class="btn" data-extra="nb">No Ball</button>
+      <button class="btn danger" data-wicket="1">Wicket</button>
+      <button class="btn ghost" id="undoBtn">Undo</button>
+      <button class="btn ghost" id="resetBtn">Reset</button>
+      <button class="btn ghost" id="demoBtn">Load sample over set</button>
+    </div>
+    <div class="log-wrap">
+      <table id="logTable">
+        <thead><tr><th>Over.Ball</th><th>Event</th><th>Score</th></tr></thead>
+        <tbody id="logBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- WORM CHART + PHASES -->
+  <div class="section-title">Innings shape <small>cumulative runs from the prefix array</small></div>
+  <div class="grid2">
+    <div class="panel">
+      <h3>Worm chart</h3>
+      <canvas id="wormChart"></canvas>
+    </div>
+    <div class="panel">
+      <h3>Phase breakdown</h3>
+      <div class="phase-row">
+        <div class="phase"><div class="ph-name">Powerplay 1–6</div><div class="ph-runs" id="ppRuns">0</div><div class="ph-rr" id="ppRR">RR 0.00</div></div>
+        <div class="phase"><div class="ph-name">Middle 7–15</div><div class="ph-runs" id="midRuns">0</div><div class="ph-rr" id="midRR">RR 0.00</div></div>
+        <div class="phase"><div class="ph-name">Death 16–20</div><div class="ph-runs" id="deathRuns">0</div><div class="ph-rr" id="deathRR">RR 0.00</div></div>
+      </div>
+      <h3 style="margin-top:20px;">Runs per over</h3>
+      <canvas id="overBarChart"></canvas>
+    </div>
+  </div>
+
+  <!-- RANGE QUERY TOOL -->
+  <div class="section-title">Range query <small>runs scored between any two overs, instantly</small></div>
+  <div class="panel">
+    <div class="range-tool">
+      <div class="field"><label>From over</label><input type="number" id="rangeFrom" min="1" value="1"></div>
+      <div class="field"><label>To over</label><input type="number" id="rangeTo" min="1" value="6"></div>
+      <button class="btn primary" id="rangeGo">Calculate</button>
+    </div>
+    <div class="range-result" id="rangeResult">Enter an over range and hit calculate — this uses <b>prefix[to] − prefix[from-1]</b> directly, no loop over the balls in between.</div>
+  </div>
+
+  <!-- WICKETS / PARTNERSHIPS -->
+  <div class="section-title">Wicket log <small>fall of wickets with score at dismissal</small></div>
+  <div class="panel">
+    <table>
+      <thead><tr><th>#</th><th>Score at fall</th><th>Over</th></tr></thead>
+      <tbody id="wicketBody"><tr><td colspan="3" style="color:var(--ink-dim)">No wickets yet.</td></tr></tbody>
+    </table>
+  </div>
+
+  <footer>OVER BY OVER — built for quick, honest innings analysis. Not affiliated with the IPL or BCCI.</footer>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
